@@ -176,17 +176,28 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
     const choice = e && embProduct?.[e.mode === 'upload' ? 'logo' : 'text'];
     if (e && choice) {
       busy.step('Adding embroidery');
-      let embLine;
-      try {
-        embLine = await addToCart(embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product, {
-          choices: embProduct.kind === 'modifier' ? { [embProduct.mod.key]: choice.key } : {},
-          texts: embProduct.note ? { [embProduct.note.text.key]: spec.slice(0, embProduct.note.text.max) } : {},
-          qty: state.qty, unit: embCost(), summary: [spec],
-        });
-      } catch (err) {
+      // Wix can reject the design text (field recreated, shorter limit, etc.). The charge matters most, so fall back:
+      // full spec → short ref only → no text. The full design is always in the CMS under the same Embroidery ref.
+      const embProd = embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product;
+      const noteKey = embProduct.note?.text?.key;
+      const tries = noteKey ? [spec.slice(0, embProduct.note.text.max), `Embroidery ref ${tag}`, ''] : [''];
+      let embLine, lastErr;
+      for (let i = 0; i < tries.length; i++) {
+        try {
+          embLine = await addToCart(embProd, {
+            choices: embProduct.kind === 'modifier' ? { [embProduct.mod.key]: choice.key } : {},
+            texts: tries[i] ? { [noteKey]: tries[i] } : {},
+            qty: state.qty, unit: embCost(), summary: [spec],
+          });
+          lastErr = null;
+          if (i) console.error(`[DBK] Embroidery was added, but Wix rejected the full design text. Worked with: ${tries[i] ? 'short ref only' : 'no text at all'}. Check the free-text field on Custom Embroidery in Wix.`);
+          break;
+        } catch (err) { lastErr = err; }
+      }
+      if (lastErr) {
         // Embroidery charge failed: take the cap back out so it can't be bought without it (and retries don't stack caps).
         if (capLine) await setQty(capLine, 0).catch(() => {});
-        throw err;
+        throw lastErr;
       }
       linkLines(capLine, embLine);
     } else if (e && getMode() !== 'live') {

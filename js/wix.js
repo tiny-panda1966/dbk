@@ -357,7 +357,7 @@ export async function addToCart(product, { choices = {}, texts = {}, qty = 1, un
     const lineItems = [{ catalogReference: { appId: CONFIG.storesAppId, catalogItemId: product.id, options }, quantity: qty }];
     let res;
     try { res = await c.currentCart.addToCurrentCart({ lineItems }); }
-    catch (err) { console.error('[DBK] add-to-cart rejected for "' + product.name + '". Sent:', JSON.stringify(lineItems), '· product options/modifiers:', JSON.stringify(mods.map(m => ({ name: m.name, key: m.key, isOption: !!m.isOption, mandatory: m.mandatory, type: m.type, textKey: m.text?.key, choices: m.choices.map(ch => ch.name + '=' + ch.key) })))); throw err; }
+    catch (err) { console.error('[DBK] add-to-cart rejected for "' + product.name + '". Sent:', JSON.stringify(lineItems), '· product options/modifiers:', JSON.stringify(mods.map(m => ({ name: m.name, key: m.key, isOption: !!m.isOption, mandatory: m.mandatory, type: m.type, textKey: m.text?.key, textMax: m.text?.max, choices: m.choices.map(ch => ch.name + '=' + ch.key) })))); throw err; }
     saveTokens(c);
     const after = res?.cart?.lineItems || [];
     const hit = after.find(li => !before.has(li._id)) || after.find(li => before.get(li._id) !== li.quantity && li.catalogReference?.catalogItemId === product.id);
