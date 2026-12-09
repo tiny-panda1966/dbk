@@ -334,6 +334,8 @@ async function variantFor(product, choices) {
   const opts = (product.modifiers || []).filter(m => m.isOption);
   if (!opts.length) return product.variantId;
   const want = opts.map(m => ({ option: m.name, choice: m.choices.find(c => c.key === choices[m.key])?.name })).filter(x => x.choice);
+  // Nothing chosen here: the caller already picked the variant (embroidery line). Don't fall through to "first variant".
+  if (!want.length) return product.variantId;
   const vs = await getVariants(product.id, product._raw);
   const hit = vs.find(v => want.every(w => v.choices.some(c => c.option === w.option && c.choice === w.choice)))
     || vs.find(v => want.every(w => v.choices.some(c => c.choice === w.choice)));
@@ -352,7 +354,10 @@ export async function addToCart(product, { choices = {}, texts = {}, qty = 1, un
     const ct = Object.fromEntries(Object.entries(texts).filter(([, v]) => v && v.trim()));
     if (Object.keys(ct).length) options.customTextFields = ct;
     const before = new Map((await rawCart()).map(l => [l.id, l.qty]));
-    const res = await c.currentCart.addToCurrentCart({ lineItems: [{ catalogReference: { appId: CONFIG.storesAppId, catalogItemId: product.id, options }, quantity: qty }] });
+    const lineItems = [{ catalogReference: { appId: CONFIG.storesAppId, catalogItemId: product.id, options }, quantity: qty }];
+    let res;
+    try { res = await c.currentCart.addToCurrentCart({ lineItems }); }
+    catch (err) { console.error('[DBK] add-to-cart rejected for "' + product.name + '". Sent:', JSON.stringify(lineItems), '· product options/modifiers:', JSON.stringify(mods.map(m => ({ name: m.name, key: m.key, isOption: !!m.isOption, mandatory: m.mandatory, type: m.type, textKey: m.text?.key, choices: m.choices.map(ch => ch.name + '=' + ch.key) })))); throw err; }
     saveTokens(c);
     const after = res?.cart?.lineItems || [];
     const hit = after.find(li => !before.has(li._id)) || after.find(li => before.get(li._id) !== li.quantity && li.catalogReference?.catalogItemId === product.id);

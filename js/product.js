@@ -1,6 +1,6 @@
 import { policyInfoHtml, mountChrome, esc, toast, openCart, busy } from './ui.js';
 import { getMember, getPrefs, savePrefs, getSurplus, login, isHidden, listCategories, builderCategoryId } from './wix.js';
-import { listProducts, getProduct, addToCart, linkLines, getEmbroideryProduct, getThreads, saveDesign, getMode, IMG, IMG_FIT, money, FEATURED, findFeatured } from './wix.js';
+import { listProducts, getProduct, addToCart, setQty, linkLines, getEmbroideryProduct, getThreads, saveDesign, getMode, IMG, IMG_FIT, money, FEATURED, findFeatured } from './wix.js';
 import { createBuilder } from './builder.js';
 import { CONFIG } from './config.js';
 
@@ -176,11 +176,18 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
     const choice = e && embProduct?.[e.mode === 'upload' ? 'logo' : 'text'];
     if (e && choice) {
       busy.step('Adding embroidery');
-      const embLine = await addToCart(embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product, {
-        choices: embProduct.kind === 'modifier' ? { [embProduct.mod.key]: choice.key } : {},
-        texts: embProduct.note ? { [embProduct.note.text.key]: spec.slice(0, embProduct.note.text.max) } : {},
-        qty: state.qty, unit: embCost(), summary: [spec],
-      });
+      let embLine;
+      try {
+        embLine = await addToCart(embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product, {
+          choices: embProduct.kind === 'modifier' ? { [embProduct.mod.key]: choice.key } : {},
+          texts: embProduct.note ? { [embProduct.note.text.key]: spec.slice(0, embProduct.note.text.max) } : {},
+          qty: state.qty, unit: embCost(), summary: [spec],
+        });
+      } catch (err) {
+        // Embroidery charge failed: take the cap back out so it can't be bought without it (and retries don't stack caps).
+        if (capLine) await setQty(capLine, 0).catch(() => {});
+        throw err;
+      }
       linkLines(capLine, embLine);
     } else if (e && getMode() !== 'live') {
       const embLine = await addToCart({ ...p, id: p.id + '-emb', name: `Embroidery – ${e.mode === 'text' ? 'Name | Word' : 'Logo | Image'}`, live: false, images: p.images }, { qty: state.qty, unit: embCost(), summary: [spec] });
