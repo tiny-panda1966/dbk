@@ -48,6 +48,6 @@ export const CONFIG = {
     // Cloudflare Pages Function that uploads images to the Wix Media Manager and saves the CMS item
     designsEndpoint: '/api/embroidery',
     // Shown when no embroidery product is found (preview / fallback mode)
-    fallbackPrices: { text: 10, logo: 20 },
+    fallbackPrices: { text: 12, logo: 25 },
   },
 };

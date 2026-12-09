@@ -512,7 +512,11 @@ export async function getEmbroideryProduct() {
   }
   cand = cand || items.find(p => /embroider/i.test(p.name) && !/welding cap|beanie|skull|fabric|pattern/i.test(p.name));
   if (!cand) return null;
-  const p = await getProduct(cand.slug); if (!p) return null;
+  // A failed read here (e.g. the product is hidden in Wix, so visitors can't load it) must not switch the whole
+  // site to the exported catalogue: that hides the real cart. Keep the mode and report it instead.
+  const modeBefore = mode;
+  const p = await getProduct(cand.slug);
+  if (!p || !p.live) { mode = modeBefore; console.error('[DBK] Embroidery product "' + cand.slug + '" could not be read from Wix. Is it hidden in Wix Stores? It must be visible there (the site hides it itself). No embroidery charge can be added until this is fixed.'); return null; }
   const note = p.modifiers.find(m => m.type === 'FREE_TEXT') || null;
   // A) "Embroidery options" is a product option → one variant per choice, each with its own price
   const variants = await getVariants(p.id, p._raw);
