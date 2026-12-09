@@ -24,6 +24,12 @@ document.title = `${p.name} – DBK Welding Caps`;
 const choiceMods = p.modifiers.filter(m => m.type !== 'FREE_TEXT')
   .sort((a, b) => ((ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99)));
 choiceMods.forEach(m => { if (m.name === 'Cap Size') m.choices.sort((a, b) => sizeVal(a.name) - sizeVal(b.name)); if (m.name === 'Bill Size') m.choices.sort((a, b) => (/custom/i.test(a.name) - /custom/i.test(b.name)) || (/standard/i.test(b.name) - /standard/i.test(a.name))); });
+// Every option step shown on a cap must be chosen before it can go in the cart. Wix "modifiers" only block the
+// order when their "required" box is ticked, and these products now use modifiers (not variant options) with that
+// box left unticked — so the site stopped enforcing any selection. Treat every choice step as required here,
+// regardless of the Wix flag. (Add a name to this skip list if a step is ever meant to be optional.)
+const OPTIONAL_STEPS = [];
+choiceMods.forEach(m => { if (!OPTIONAL_STEPS.some(n => n.toLowerCase() === m.name.toLowerCase())) m.mandatory = true; });
 const textMods = p.modifiers.filter(m => m.type === 'FREE_TEXT');
 const [allItems, cats, capCatId] = await Promise.all([listProducts(), listCategories(), builderCategoryId()]);
 p.cats = allItems.find(x => x.id === p.id)?.cats || p.cats || [];
