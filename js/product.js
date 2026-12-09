@@ -180,7 +180,12 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
       // full spec → short ref only → no text. The full design is always in the CMS under the same Embroidery ref.
       const embProd = embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product;
       const noteKey = embProduct.note?.text?.key;
-      const tries = noteKey ? [spec.slice(0, embProduct.note.text.max), `Embroidery ref ${tag}`, ''] : [''];
+      // Wix has been rejecting the full spec (length under the limit), so step down: as written → plain characters only
+      // → plain and shorter → short ref. The console reports which one Wix accepted.
+      const max = embProduct.note?.text?.max || 500;
+      const plain = spec.replace(/"/g, "'").replace(/\s*\|\s*/g, ' / ').replace(/°/g, ' deg').replace(/[·–—]/g, '-').replace(/%/g, ' percent').replace(/[^\x20-\x7E]/g, '').replace(/ {2,}/g, ' ');
+      const steps = noteKey ? [['full spec', spec.slice(0, max)], ['plain characters', plain.slice(0, max)], ['plain, 250 chars', plain.slice(0, 250)], ['plain, 120 chars', plain.slice(0, 120)], ['short ref only', `Embroidery ref ${tag}`], ['no text at all', '']] : [['no text', '']];
+      const tries = steps.map(x => x[1]);
       let embLine, lastErr;
       for (let i = 0; i < tries.length; i++) {
         try {
@@ -190,7 +195,7 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
             qty: state.qty, unit: embCost(), summary: [spec],
           });
           lastErr = null;
-          if (i) console.error(`[DBK] Embroidery was added, but Wix rejected the full design text. Worked with: ${tries[i] ? 'short ref only' : 'no text at all'}. Check the free-text field on Custom Embroidery in Wix.`);
+          if (i) console.error(`[DBK] Embroidery was added, but Wix rejected the full design text. Worked with: ${steps[i][0]} → ${JSON.stringify(tries[i])}. Check the free-text field on Custom Embroidery in Wix.`);
           break;
         } catch (err) { lastErr = err; }
       }
