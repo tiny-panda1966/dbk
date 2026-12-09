@@ -176,18 +176,21 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
     const choice = e && embProduct?.[e.mode === 'upload' ? 'logo' : 'text'];
     if (e && choice) {
       busy.step('Adding embroidery');
-      // Wix can reject the design text (field recreated, shorter limit, etc.). The charge matters most, so fall back:
-      // full spec → short ref only → no text. The full design is always in the CMS under the same Embroidery ref.
       const embProd = embProduct.kind === 'variant' ? { ...embProduct.product, variantId: choice.variantId } : embProduct.product;
       const noteKey = embProduct.note?.text?.key;
-      // Wix has been rejecting the full spec (length under the limit), so step down: as written → plain characters only
-      // → plain and shorter → short ref. The console reports which one Wix accepted.
-      const max = embProduct.note?.text?.max || 500;
-      const plain = spec.replace(/"/g, "'").replace(/\s*\|\s*/g, ' / ').replace(/°/g, ' deg').replace(/[·–—]/g, '-').replace(/%/g, ' percent').replace(/[^\x20-\x7E]/g, '').replace(/ {2,}/g, ' ');
-      const steps = noteKey ? [['full spec', spec.slice(0, max)], ['plain characters', plain.slice(0, max)], ['plain, 250 chars', plain.slice(0, 250)], ['plain, 120 chars', plain.slice(0, 120)], ['short ref only', `Embroidery ref ${tag}`], ['no text at all', '']] : [['no text', '']];
+      // Wix rejects design text over roughly 120–250 characters even though the field allows 500 (tested 9 Dec 2026:
+      // 120 accepted, 250 refused). So the order line carries a compact spec; the full one is in the CMS under the same ref.
+      const what = e.mode === 'text' ? `Text: "${e.text}" | Font: ${e.font}` : `Logo: ${String(e.uploadName || '').slice(0, 40)}`;
+      const place = `${e.placement || 'not set'}${e.locked ? '' : ' (not locked)'}`;
+      const long = `Embroidery ref: ${tag} | ${what} | Thread: ${e.thread} | Size: ${e.scale}% | Rotation: ${e.rot}° | Placement: ${place}`;
+      const tight = `Ref ${tag} | ${what} | ${e.thread} | ${e.scale}% | ${e.rot}° | ${place}`;
+      const plain = s => s.replace(/"/g, "'").replace(/°/g, ' deg').replace(/[·–—]/g, '-').replace(/[^\x20-\x7E]/g, '').replace(/ {2,}/g, ' ');
+      const steps = noteKey ? [['200 chars', long.slice(0, 200)], ['160 chars', long.slice(0, 160)], ['120 chars', tight.slice(0, 120)], ['120 chars, plain', plain(tight).slice(0, 120)], ['short ref only', `Embroidery ref ${tag}`], ['no text at all', '']] : [['no text', '']];
       const tries = steps.map(x => x[1]);
+      // Remember which length Wix accepted so later adds start there instead of failing first.
+      let first = 0; try { first = Math.min(+localStorage.getItem('dbk.embTextStep') || 0, tries.length - 1); } catch (x) {}
       let embLine, lastErr;
-      for (let i = 0; i < tries.length; i++) {
+      for (let i = first; i < tries.length; i++) {
         try {
           embLine = await addToCart(embProd, {
             choices: embProduct.kind === 'modifier' ? { [embProduct.mod.key]: choice.key } : {},
@@ -195,7 +198,7 @@ $$('[data-add]').forEach(b => b.onclick = async () => {
             qty: state.qty, unit: embCost(), summary: [spec],
           });
           lastErr = null;
-          if (i) console.error(`[DBK] Embroidery was added, but Wix rejected the full design text. Worked with: ${steps[i][0]} → ${JSON.stringify(tries[i])}. Check the free-text field on Custom Embroidery in Wix.`);
+          if (i > first) { try { localStorage.setItem('dbk.embTextStep', String(i)); } catch (x) {} console.warn(`[DBK] Embroidery added. Wix accepted the design text at: ${steps[i][0]} → ${JSON.stringify(tries[i])}`); }
           break;
         } catch (err) { lastErr = err; }
       }
